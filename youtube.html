@@ -1,6 +1,25 @@
 <!doctype html>
 <html lang="pt-BR">
   <head>
+    <script id="hatch-space-target">
+    (() => {
+      const params = new URLSearchParams(location.hash.slice(1));
+      const root = document.documentElement;
+      const target = params.get("hatch_target");
+      if (target === "tv" || target === "charm" || target === "display_glasses") root.dataset.hatchTarget = target;
+      const widget = params.get("hatch_view") === "widget";
+      root.dataset.hatchView = widget ? "widget" : "app";
+      if (widget) {
+        root.dataset.hatchWidget = params.get("hatch_widget") || "default";
+        root.dataset.hatchInstance = params.get("hatch_instance") || "";
+        const sizes = ["small", "medium", "large", "watch", "watch_round"];
+        root.dataset.hatchSize = sizes.includes(params.get("hatch_size")) ? params.get("hatch_size") : "small";
+        const style = document.createElement("style");
+        style.textContent = 'html[data-hatch-view="widget"], html[data-hatch-view="widget"] body { background: transparent; }';
+        document.head.prepend(style);
+      }
+    })();
+  </script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
@@ -594,8 +613,267 @@
         body.procurando .navegacao-video { max-width: 520px; }
       }
 
+      /* ---------- Tela larga, TV Android e controle remoto ---------- */
+      /* A mesma página serve celular, computador e TV: a tela larga
+         ganha mais colunas pela largura, e a TV (classe .tv, posta pelo
+         script quando o aparelho parece uma TV) ganha o layout de sofá:
+         escuro, letras e capas grandes, margem de segurança nas bordas
+         e foco grosso, visível de longe. O celular não muda em nada. */
+      @media (min-width: 1280px) {
+        .busca-linha, main { max-width: 1420px; }
+        .grade { grid-template-columns: repeat(4, 1fr); }
+        .quadro, .navegacao-video, .proximo-info, .tocando-titulo,
+        .tocando-canal, .status-fonte, .qualidade-linha, .controles,
+        .original, .aviso-falha { max-width: 1080px; }
+      }
+      @media (min-width: 1750px) {
+        .busca-linha, main { max-width: 1680px; }
+        .grade { grid-template-columns: repeat(5, 1fr); }
+      }
+
+      :focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+      /* Foco do controle: contorno grosso e uma crescidinha, para dar
+         para ver do sofá onde o controle está. */
+      body.controle :focus, body.tv :focus {
+        outline: 4px solid var(--red);
+        outline-offset: 3px;
+      }
+      body.controle .video:focus, body.tv .video:focus {
+        background: var(--soft);
+        transform: scale(1.04);
+        position: relative;
+        z-index: 2;
+      }
+      .dica-tv { display: none; }
+
+      /* Teclado virtual da TV: pesquisar só com as setas e o OK, sem
+         depender do teclado do aparelho. */
+      body.teclado-aberto { overflow: hidden; }
+      .teclado-tv[hidden] { display: none !important; }
+      .teclado-tv {
+        position: fixed;
+        inset: 0;
+        z-index: 200;
+        background: rgba(0, 0, 0, .84);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
+      }
+      .teclado-caixa {
+        width: min(940px, 100%);
+        background: #17171c;
+        color: #f5f5f7;
+        border: 1px solid #34343e;
+        border-radius: 24px;
+        padding: 20px 24px 22px;
+        box-shadow: 0 18px 60px rgba(0, 0, 0, .55);
+      }
+      .teclado-caixa h2 { margin: 0 0 8px; font-size: 22px; }
+      .teclado-texto {
+        min-height: 54px;
+        display: flex;
+        align-items: center;
+        background: #0f0f0f;
+        border: 2px solid #3a3a44;
+        border-radius: 14px;
+        padding: 8px 16px;
+        font-size: 23px;
+        font-weight: 720;
+        margin: 0 0 14px;
+        overflow-wrap: anywhere;
+      }
+      .teclado-texto.vazio { color: #b5b5bf; font-weight: 500; }
+      .teclado-linha {
+        display: grid;
+        grid-template-columns: repeat(10, 1fr);
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .tecla {
+        min-height: clamp(44px, 8vh, 66px);
+        border: 0;
+        border-radius: 12px;
+        background: #26262e;
+        color: #f5f5f7;
+        font-size: 21px;
+        font-weight: 720;
+        padding: 6px 2px;
+      }
+      .teclado-acoes {
+        display: grid;
+        grid-template-columns: 2fr 1.2fr 1fr 1.2fr 1.6fr;
+        gap: 8px;
+        margin-top: 14px;
+      }
+      .teclado-acoes .tecla { font-size: 18px; padding: 8px 10px; }
+      .tecla.principal { background: var(--red); color: #fff; }
+      body.controle .tecla:focus, body.tv .tecla:focus {
+        background: #f5f5f7;
+        color: #0f0f0f;
+        transform: scale(1.07);
+        position: relative;
+        z-index: 2;
+      }
+
+      /* Layout de TV. Uma TV Android de 1080p costuma entregar 960x540
+         em pixels CSS (e não 1920), por isso o tamanho base já é o de
+         sofá e cresce de novo nas telas que entregam mais. */
+      body.tv {
+        color-scheme: dark;
+        --bg: #0f0f0f;
+        --surface: #17171c;
+        --ink: #f5f5f7;
+        --muted: #c2c2cc;
+        --line: #2b2b33;
+        --red: #f51d2a;
+        --red-press: #c9121f;
+        --field: #101014;
+        --soft: #232329;
+        --soft-press: #2e2e36;
+        --ok: #55c98a;
+        --erro: #ff7a82;
+        --alerta-fundo: #3a2f10;
+        --alerta-ink: #ffe1a1;
+        --alerta-linha: #8a6d1f;
+        --sombra: 0 8px 26px rgba(0, 0, 0, .4);
+        --topo: 88px;
+        --largura-player: min(100%, calc((100vh - 195px) * 16 / 9), 1320px);
+        font-size: 18px;
+      }
+      /* Pesquisando com o clipe tocando, o player encolhe e fica fixo
+         em cima, com lugar de verdade para os resultados embaixo. */
+      body.tv.procurando {
+        --largura-player: min(100%, calc((100vh - 360px) * 16 / 9), 560px);
+      }
+      body.tv header { padding: 14px clamp(36px, 5vw, 72px); }
+      body.tv .busca-linha { max-width: 1760px; gap: 14px; }
+      body.tv .marca { width: 52px; height: 38px; border-radius: 11px; }
+      body.tv .campo-busca input {
+        min-height: 60px;
+        font-size: 21px;
+        padding-left: 22px;
+        border-radius: 30px 0 0 30px;
+      }
+      body.tv .botao-buscar {
+        width: 82px;
+        min-height: 60px;
+        border-radius: 0 30px 30px 0;
+      }
+      body.tv main {
+        max-width: 1760px;
+        padding: 0 clamp(36px, 5vw, 72px) 56px;
+      }
+      body.tv .assuntos { gap: 10px; padding: 16px 0 4px; }
+      body.tv .assuntos button {
+        min-height: 54px;
+        font-size: 18px;
+        padding: 10px 19px;
+        border-radius: 14px;
+      }
+      body.tv .estado { font-size: 18px; margin-top: 10px; min-height: 0; }
+      body.tv .estado:empty { display: none; }
+      body.tv h2.secao { font-size: 28px; margin: 18px 2px 14px; }
+      body.tv .grade {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 30px 22px;
+      }
+      body.tv .video {
+        padding: 10px;
+        border-radius: 20px;
+        transition: transform .15s ease, background .15s ease;
+      }
+      body.tv .video .titulo { font-size: 20px; margin-top: 12px; }
+      body.tv .video .meta { font-size: 16px; }
+      body.tv .duracao { font-size: 15px; padding: 3px 8px; }
+      body.tv .botao {
+        min-height: 60px;
+        font-size: 18px;
+        transition: transform .15s ease, background .15s ease;
+      }
+      body.tv .assuntos button, body.tv .recentes button {
+        transition: transform .15s ease, background .15s ease;
+      }
+      body.tv .assuntos button:focus, body.tv .botao:focus,
+      body.tv .recentes button:focus { transform: scale(1.045); }
+
+      /* Na TV o vídeo manda: grande, sem ficar preso no topo enquanto
+         se navega. Só volta a ficar fixo (pequeno) durante a pesquisa. */
+      body.tv .tela.visivel { position: static; padding: 16px 0 10px; }
+      body.tv.procurando .tela.visivel {
+        position: sticky;
+        top: var(--topo);
+        padding: 10px 0 8px;
+      }
+      body.tv .quadro, body.tv .navegacao-video, body.tv .proximo-info,
+      body.tv .dica-tv, body.tv .tocando-titulo, body.tv .tocando-canal,
+      body.tv .status-fonte, body.tv .qualidade-linha, body.tv .controles,
+      body.tv .original, body.tv .aviso-falha {
+        width: var(--largura-player);
+        max-width: 1320px;
+      }
+      body.tv .quadro { border-radius: 18px; }
+      body.tv .quadro:focus-within {
+        outline: 5px solid var(--red);
+        outline-offset: 4px;
+      }
+      body.tv .quadro video:focus { outline: none; }
+      body.tv .navegacao-video { margin-top: 14px; gap: 14px; }
+      body.tv .navegacao-video .botao { min-height: 62px; font-size: 19px; }
+      body.tv.procurando .navegacao-video .botao { min-height: 52px; font-size: 17px; }
+      body.tv .proximo-info { font-size: 17px; }
+      body.tv .dica-tv {
+        display: block;
+        margin: 3px auto 0;
+        color: var(--muted);
+        font-size: 15px;
+      }
+      body.tv.procurando .dica-tv, body.tv.procurando .proximo-info { display: none; }
+      body.tv .tocando-titulo { font-size: 24px; margin-top: 14px; }
+      body.tv .tocando-canal { font-size: 18px; }
+      body.tv .status-fonte { font-size: 17px; }
+      body.tv .qualidade-caixa { min-height: 60px; max-width: 520px; }
+      body.tv .qualidade-caixa label { font-size: 17px; }
+      body.tv .qualidade-caixa select { min-height: 48px; font-size: 18px; }
+      body.tv .original { font-size: 16px; }
+      body.tv .original a { min-height: 44px; }
+      body.tv .aviso-falha, body.tv .alerta-arquivo { font-size: 18px; }
+      body.tv .sobreposicao { font-size: 20px; }
+      body.tv section.bloco { margin-top: 42px; }
+      body.tv .recentes button { min-height: 64px; font-size: 18px; border-radius: 16px; }
+      body.tv details.colar summary { font-size: 19px; min-height: 56px; }
+      body.tv details.colar p { font-size: 17px; }
+      body.tv input[type="url"] { min-height: 64px; font-size: 18px; }
+
+      @media (min-width: 1150px) {
+        body.tv .grade { grid-template-columns: repeat(4, 1fr); }
+      }
+      /* TV que entrega a resolução cheia em pixels CSS (1080p/4K em
+         navegador de TV ou caixa Android): tudo cresce junto. */
+      @media (min-width: 1400px) {
+        body.tv { --topo: 104px; font-size: 20px; }
+        body.tv header { padding: 18px clamp(48px, 5vw, 84px); }
+        body.tv .campo-busca input, body.tv .botao-buscar { min-height: 68px; }
+        body.tv .campo-busca input { font-size: 24px; }
+        body.tv .assuntos button { min-height: 60px; font-size: 20px; padding: 11px 22px; }
+        body.tv h2.secao { font-size: 34px; }
+        body.tv .grade { gap: 38px 28px; }
+        body.tv .video .titulo { font-size: 23px; }
+        body.tv .video .meta { font-size: 18px; }
+        body.tv .botao { min-height: 68px; font-size: 20px; }
+        body.tv .navegacao-video .botao { min-height: 72px; font-size: 21px; }
+        body.tv .tocando-titulo { font-size: 28px; }
+        body.tv .teclado-caixa { width: min(1120px, 100%); }
+        body.tv .tecla { font-size: 24px; }
+        body.tv .teclado-acoes .tecla { font-size: 20px; }
+        body.tv .teclado-texto { font-size: 27px; min-height: 64px; }
+      }
+
       @media (prefers-reduced-motion: reduce) {
         * { transition: none !important; }
+        body.controle .video:focus, body.tv .video:focus,
+        body.tv .assuntos button:focus, body.tv .botao:focus,
+        body.tv .recentes button:focus, body.tv .tecla:focus { transform: none; }
       }
     </style>
   </head>
@@ -643,7 +921,7 @@
           </div>
         </div>
         <div class="quadro" id="quadro">
-          <video id="video" controls playsinline preload="auto"></video>
+          <video id="video" controls playsinline preload="auto" tabindex="0" aria-label="Vídeo. No controle, OK pausa ou toca e as setas para os lados voltam e avançam 10 segundos"></video>
           <div class="sobreposicao" id="sobreposicao">
             <span class="girando" id="girando" aria-hidden="true"></span>
             <button type="button" class="play-grande" id="play-grande" aria-label="Assistir">
@@ -664,6 +942,7 @@
           </button>
         </div>
         <p class="proximo-info" id="proximo-info" aria-live="polite"></p>
+        <p class="dica-tv">No controle: OK no vídeo pausa ou toca · ◀ ▶ voltam e avançam 10 segundos · Voltar fecha o vídeo</p>
       </div>
 
       <div class="detalhes-video" id="detalhes-video">
@@ -686,6 +965,7 @@
       <nav class="assuntos" id="assuntos" aria-label="Assuntos rápidos">
         <button type="button" data-busca="">Em alta</button>
         <button type="button" data-busca="música">Música</button>
+        <button type="button" data-busca="músicas de natal">🎄 Natal</button>
         <button type="button" data-busca="sertanejo">Sertanejo</button>
         <button type="button" data-busca="forró">Forró</button>
         <button type="button" data-busca="futebol">Futebol</button>
@@ -736,6 +1016,21 @@
       </section>
 
     </main>
+
+    <div class="teclado-tv" id="teclado-tv" role="dialog" aria-modal="true" aria-labelledby="teclado-titulo" hidden>
+      <div class="teclado-caixa">
+        <h2 id="teclado-titulo">Pesquisar</h2>
+        <p class="teclado-texto vazio" id="teclado-texto" aria-live="polite">O que você quer assistir?</p>
+        <div id="teclado-teclas"></div>
+        <div class="teclado-acoes">
+          <button type="button" class="tecla" data-acao="espaco">Espaço</button>
+          <button type="button" class="tecla" data-acao="apagar">Apagar</button>
+          <button type="button" class="tecla" data-acao="limpar">Limpar</button>
+          <button type="button" class="tecla" data-acao="cancelar">Cancelar</button>
+          <button type="button" class="tecla principal" data-acao="pesquisar">Pesquisar</button>
+        </div>
+      </div>
+    </div>
 
     <script>
       (function () {
@@ -1095,13 +1390,15 @@
             op.textContent = q.rotulo;
             seletorQualidade.appendChild(op);
           });
-          // Padrão: a maior até 720p (celular); se só tiver maior, a menor.
+          // Padrão: a maior até 720p no celular e até 1080p na TV;
+          // se só tiver maior que isso, a menor.
+          var teto = modoTV ? 1080 : 720;
           var indice = 0;
           var achou = false;
           plano.qualidades.forEach(function (q, i) {
-            if (!achou && q.altura > 0 && q.altura <= 720) { indice = i; achou = true; }
+            if (!achou && q.altura > 0 && q.altura <= teto) { indice = i; achou = true; }
           });
-          if (!achou && plano.qualidades.length && plano.qualidades[0].altura > 720) {
+          if (!achou && plano.qualidades.length && plano.qualidades[0].altura > teto) {
             indice = plano.qualidades.length - 1;
           }
           plano.indiceQualidade = indice;
@@ -1358,6 +1655,11 @@
         function mostrarAvisoFalha(html) {
           avisoFalhaTexto.innerHTML = html;
           avisoFalha.classList.add("visivel");
+          // Na TV o controle já cai em "Tentar de novo", a menos que a
+          // pessoa esteja no meio de uma pesquisa.
+          if (modoTV && !document.body.classList.contains("procurando")) {
+            focarElemento(document.getElementById("tentar-novamente"));
+          }
         }
 
         function esconderAvisoFalha() {
@@ -1590,6 +1892,10 @@
             aguardandoFila = false;
           }
           atualizarBotaoProximo();
+          // Na TV o controle vai para o vídeo (OK pausa, setas para os
+          // lados andam 10 segundos). O avanço sozinho durante uma
+          // pesquisa não rouba o foco dos resultados.
+          if (modoTV && !pesquisandoAgora) focarElemento(videoEl);
 
           if (!dados.video && dados.lista) {
             filaOrigem = "playlist";
@@ -1976,6 +2282,9 @@
             esconderAvisoFalha();
           }
           ultimaBusca = termo;
+          // Na TV, quando os resultados chegarem o foco cai no primeiro
+          // cartão (se a pessoa não começar a navegar antes).
+          if (modoTV) focarResultadosAoChegar = true;
           var minha = ++buscaAtual;
           tituloSecao.textContent = termo ? "Resultados para “" + termo + "”" : "Em alta no Brasil";
           dizerEstado(termo ? "Procurando “" + termo + "”…" : "Carregando os vídeos em alta…");
@@ -2001,6 +2310,10 @@
                 "A busca não respondeu agora. Ela usa fontes públicas gratuitas, que de vez em quando saem do ar. Tente de novo daqui a pouco — ou, se tiver o link do vídeo, cole em “Tem o link do vídeo?” aqui embaixo.",
                 true, true
               );
+              if (focarResultadosAoChegar) {
+                focarResultadosAoChegar = false;
+                focarElemento(estado.querySelector("button") || pesquisa);
+              }
               rolarParaResultados();
             });
         }
@@ -2070,6 +2383,10 @@
             });
             grade.appendChild(cartao);
           });
+          if (focarResultadosAoChegar) {
+            focarResultadosAoChegar = false;
+            focarElemento(grade.querySelector(".video") || pesquisa);
+          }
         }
 
         /* ---- Pesquisa e assuntos ---------------------------------------- */
@@ -2100,10 +2417,9 @@
           pesquisa.focus();
         });
 
-        document.getElementById("formulario-busca").addEventListener("submit", function (e) {
-          e.preventDefault();
+        function executarPesquisa() {
           var termo = pesquisa.value.trim();
-          pesquisa.blur();
+          if (!modoTV) pesquisa.blur();
           if (!termo) { marcarAssunto(""); carregar(""); return; }
           // Colou um link na pesquisa? Abre o vídeo direto.
           var dados = lerLink(termo);
@@ -2113,6 +2429,17 @@
           }
           marcarAssunto(termo);
           carregar(termo);
+        }
+
+        document.getElementById("formulario-busca").addEventListener("submit", function (e) {
+          e.preventDefault();
+          // Na TV, OK no campo (ou na lupa, sem nada digitado) abre o
+          // teclado virtual; com o termo pronto, a lupa pesquisa.
+          if (modoTV && (document.activeElement === pesquisa || !pesquisa.value.trim())) {
+            abrirTeclado();
+            return;
+          }
+          executarPesquisa();
         });
 
         /* ---- Colar link -------------------------------------------------- */
@@ -2225,7 +2552,11 @@
 
         /* ---- Tela cheia e fechar --------------------------------------- */
 
-        document.getElementById("fechar").addEventListener("click", fecharVideo);
+        document.getElementById("fechar").addEventListener("click", function () {
+          var id = dadosAtuais ? dadosAtuais.video : "";
+          fecharVideo();
+          if (modoTV || document.body.classList.contains("controle")) focarCartaoOuBusca(id);
+        });
         botaoProximo.addEventListener("click", proximoVideo);
         document.getElementById("voltar-inicio").addEventListener("click", voltarInicio);
 
@@ -2249,6 +2580,403 @@
             dizerEstado("Aqui a tela cheia é pelo botão do próprio vídeo, no canto de baixo.", true);
           }
         });
+
+        /* ---- TV Android e controle remoto ------------------------------ */
+        /* A mesma página do celular, pensada para o controle: as setas   */
+        /* (D-pad) andam entre pesquisa, assuntos, resultados, recentes e */
+        /* os botões do player, com o foco bem visível e a tela rolando   */
+        /* junto; o OK seleciona; no vídeo, OK pausa/toca e as setas para */
+        /* os lados voltam e avançam 10 segundos; Voltar fecha o vídeo e  */
+        /* devolve o foco ao cartão. A pesquisa na TV abre um teclado     */
+        /* virtual próprio, então dá para pesquisar só com o controle,    */
+        /* sem depender do teclado que o aparelho resolver mostrar.       */
+        /* Nenhuma regra muda: sem comercial, avanço sozinho ao fim da    */
+        /* lista e pesquisa com o clipe tocando continuam valendo.        */
+
+        var modoTV = false;
+        var focarResultadosAoChegar = false;
+        var tecladoTV = document.getElementById("teclado-tv");
+        var tecladoTexto = document.getElementById("teclado-texto");
+        var tecladoTeclas = document.getElementById("teclado-teclas");
+        var tecladoAberto = false;
+        var tecladoMontado = false;
+        var termoTeclado = "";
+
+        function pareceTV() {
+          if (document.documentElement.dataset &&
+              document.documentElement.dataset.hatchTarget === "tv") return true;
+          var ua = navigator.userAgent || "";
+          if (/Android TV|GoogleTV|SmartTV|SMART-TV|BRAVIA|Fire TV|AFT[A-Z0-9]+|CrKey|Web0S|Tizen|VIDAA|HbbTV|\bTV\b/i.test(ua)) return true;
+          var largura = window.innerWidth;
+          var altura = window.innerHeight;
+          var semMouse = window.matchMedia("(hover: none)").matches ||
+            !window.matchMedia("(pointer: fine)").matches;
+          // TV Android de 1080p costuma entregar 960x540 em pixels CSS,
+          // e o WebView dela nem sempre se anuncia como TV (nem sempre
+          // admite que não tem mouse). Celular deitado fica abaixo de
+          // 500 de altura, então não entra aqui; tablet grande deitado
+          // entra, e o layout de TV serve bem nele.
+          if (/Android/i.test(ua) && largura > altura &&
+              largura >= 850 && altura >= 500) return true;
+          return semMouse && largura > altura && largura >= 1100 && altura >= 600;
+        }
+
+        function aplicarModoTV() {
+          modoTV = pareceTV();
+          document.body.classList.toggle("tv", modoTV);
+          if (modoTV) document.body.classList.add("controle");
+          // Na TV a pesquisa é pelo teclado virtual; no celular e no
+          // computador o campo continua comum, com o teclado de sempre.
+          pesquisa.readOnly = modoTV;
+          if (modoTV) pesquisa.setAttribute("aria-haspopup", "dialog");
+          else pesquisa.removeAttribute("aria-haspopup");
+          if (!modoTV && tecladoAberto) fecharTeclado(false);
+        }
+
+        var relogioRedimensionar = null;
+        window.addEventListener("resize", function () {
+          clearTimeout(relogioRedimensionar);
+          relogioRedimensionar = setTimeout(aplicarModoTV, 200);
+        });
+
+        /* ---- Foco do controle, com a tela rolando junto ----------------- */
+
+        function rolarParaFoco(el) {
+          if (!el || tecladoAberto) return;
+          if (el.closest && el.closest("header")) return; // a pesquisa já está no topo
+          requestAnimationFrame(function () {
+            var r = el.getBoundingClientRect();
+            if (!r.width && !r.height) return;
+            var topoEl = document.querySelector("header");
+            var limiteTopo = topoEl ? topoEl.getBoundingClientRect().bottom : 0;
+            // Player pequeno fixo durante a pesquisa: o foco tem que
+            // caber embaixo dele, não atrás.
+            if (tela.classList.contains("visivel") &&
+                !(el.closest && el.closest("#tela")) &&
+                window.getComputedStyle(tela).position === "sticky") {
+              limiteTopo = Math.max(limiteTopo, tela.getBoundingClientRect().bottom);
+            }
+            var margem = 18;
+            var limiteBaixo = window.innerHeight - margem;
+            var delta = 0;
+            if (r.top < limiteTopo + margem) {
+              delta = r.top - (limiteTopo + margem);
+            } else if (r.bottom > limiteBaixo) {
+              delta = r.height > limiteBaixo - limiteTopo - margem
+                ? r.top - (limiteTopo + margem) // alto demais: alinha o topo
+                : r.bottom - limiteBaixo;
+            }
+            if (delta) {
+              window.scrollBy({
+                top: delta,
+                behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+                  ? "auto" : "smooth"
+              });
+            }
+          });
+        }
+
+        function focarElemento(el) {
+          if (!el) return false;
+          try { el.focus({ preventScroll: true }); }
+          catch (e) { el.focus(); }
+          rolarParaFoco(el);
+          return document.activeElement === el;
+        }
+
+        function focarCartaoOuBusca(id) {
+          var alvo = id ? grade.querySelector('[data-video="' + id + '"]') : null;
+          focarElemento(alvo || grade.querySelector(".video") || pesquisa);
+        }
+
+        function elementoVisivel(el) {
+          if (el.disabled) return false;
+          var r = el.getBoundingClientRect();
+          if (r.width < 2 || r.height < 2) return false;
+          var estilo = window.getComputedStyle(el);
+          return estilo.display !== "none" && estilo.visibility !== "hidden";
+        }
+
+        function focaveis() {
+          var escopo = tecladoAberto ? tecladoTV : document;
+          var lista = Array.prototype.slice.call(escopo.querySelectorAll(
+            "button, input, select, a[href], summary, video[tabindex]"
+          ));
+          return lista.filter(function (el) {
+            if (!elementoVisivel(el)) return false;
+            // Com o play grande na tela, ele é o ponto do player.
+            if (el === videoEl && playGrande.classList.contains("visivel")) return false;
+            if (!tecladoAberto && el.closest && el.closest("#teclado-tv")) return false;
+            return true;
+          });
+        }
+
+        // Navegação espacial: primeiro quem está alinhado na mesma linha
+        // ou coluna; para cima e para baixo, se não houver alinhado, o
+        // mais próximo naquela direção. Para os lados sem vizinho na
+        // linha, cartão de vídeo emenda na linha seguinte, como na TV.
+        function moverFoco(direcao) {
+          var lista = focaveis();
+          if (!lista.length) return;
+          var atual = document.activeElement;
+          if (lista.indexOf(atual) === -1) { focarElemento(lista[0]); return; }
+          var r = atual.getBoundingClientRect();
+          var cx = r.left + r.width / 2;
+          var cy = r.top + r.height / 2;
+          var alinhados = [];
+          var gerais = [];
+          lista.forEach(function (el) {
+            if (el === atual) return;
+            var c = el.getBoundingClientRect();
+            var dx = (c.left + c.width / 2) - cx;
+            var dy = (c.top + c.height / 2) - cy;
+            var primaria, secundaria, sobreposicao;
+            if (direcao === "direita" || direcao === "esquerda") {
+              if (direcao === "direita" ? dx <= 8 : dx >= -8) return;
+              primaria = direcao === "direita"
+                ? Math.max(0, c.left - r.right) : Math.max(0, r.left - c.right);
+              secundaria = Math.abs(dy);
+              sobreposicao = Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top);
+            } else {
+              if (direcao === "baixo" ? dy <= 8 : dy >= -8) return;
+              primaria = direcao === "baixo"
+                ? Math.max(0, c.top - r.bottom) : Math.max(0, r.top - c.bottom);
+              secundaria = Math.abs(dx);
+              sobreposicao = Math.min(r.right, c.right) - Math.max(r.left, c.left);
+            }
+            var item = {
+              el: el,
+              nota: primaria * 3 + secundaria * 2 + Math.sqrt(dx * dx + dy * dy) * 0.15
+            };
+            if (sobreposicao > 8) alinhados.push(item);
+            else gerais.push(item);
+          });
+          function melhor(itens) {
+            itens.sort(function (a, b) { return a.nota - b.nota; });
+            return itens.length ? itens[0].el : null;
+          }
+          var escolhido = melhor(alinhados) ||
+            ((direcao === "cima" || direcao === "baixo") ? melhor(gerais) : null);
+          if (escolhido) { focarElemento(escolhido); return; }
+          if ((direcao === "direita" || direcao === "esquerda") &&
+              atual.classList && atual.classList.contains("video")) {
+            var cartoes = lista.filter(function (el) {
+              return el.classList && el.classList.contains("video");
+            });
+            var alvo = cartoes[cartoes.indexOf(atual) + (direcao === "direita" ? 1 : -1)];
+            if (alvo) focarElemento(alvo);
+          }
+        }
+
+        /* ---- Teclado virtual da TV -------------------------------------- */
+
+        function mostrarTermoTeclado() {
+          tecladoTexto.textContent = termoTeclado
+            ? termoTeclado + " ▏" : "O que você quer assistir?";
+          tecladoTexto.classList.toggle("vazio", !termoTeclado);
+        }
+
+        function montarTeclado() {
+          if (tecladoMontado) return;
+          tecladoMontado = true;
+          ["qwertyuiop", "asdfghjklç", "zxcvbnmáéí", "óúãõâêôà-'", "1234567890"]
+            .forEach(function (linha) {
+              var div = document.createElement("div");
+              div.className = "teclado-linha";
+              linha.split("").forEach(function (caractere) {
+                var b = document.createElement("button");
+                b.type = "button";
+                b.className = "tecla";
+                b.setAttribute("data-caractere", caractere);
+                b.textContent = caractere;
+                div.appendChild(b);
+              });
+              tecladoTeclas.appendChild(div);
+            });
+        }
+
+        function abrirTeclado() {
+          if (tecladoAberto) return;
+          montarTeclado();
+          termoTeclado = pesquisa.value;
+          tecladoAberto = true;
+          tecladoTV.hidden = false;
+          document.body.classList.add("teclado-aberto");
+          mostrarTermoTeclado();
+          focarElemento(tecladoTV.querySelector('[data-caractere="q"]'));
+        }
+
+        function fecharTeclado(voltarFoco) {
+          tecladoAberto = false;
+          tecladoTV.hidden = true;
+          document.body.classList.remove("teclado-aberto");
+          if (voltarFoco !== false) focarElemento(pesquisa);
+        }
+
+        tecladoTV.addEventListener("click", function (e) {
+          var b = e.target.closest ? e.target.closest("button") : null;
+          if (!b) return;
+          var caractere = b.getAttribute("data-caractere");
+          if (caractere) {
+            termoTeclado += caractere;
+            mostrarTermoTeclado();
+            return;
+          }
+          var acao = b.getAttribute("data-acao");
+          if (acao === "espaco") {
+            if (termoTeclado && !/\s$/.test(termoTeclado)) termoTeclado += " ";
+            mostrarTermoTeclado();
+          } else if (acao === "apagar") {
+            termoTeclado = termoTeclado.slice(0, -1);
+            mostrarTermoTeclado();
+          } else if (acao === "limpar") {
+            termoTeclado = "";
+            mostrarTermoTeclado();
+          } else if (acao === "cancelar") {
+            fecharTeclado();
+          } else if (acao === "pesquisar") {
+            pesquisa.value = termoTeclado.trim();
+            atualizarLimparBusca();
+            fecharTeclado(false);
+            executarPesquisa();
+          }
+        });
+
+        // Controle com ponteiro (air mouse) também abre o teclado.
+        pesquisa.addEventListener("click", function () {
+          if (modoTV) abrirTeclado();
+        });
+
+        /* ---- Teclas do controle ----------------------------------------- */
+
+        function buscarNoVideo(segundos) {
+          if (!dadosAtuais || !planoAtual || !isFinite(videoEl.duration)) return;
+          try {
+            videoEl.currentTime = Math.max(0,
+              Math.min(videoEl.duration, videoEl.currentTime + segundos));
+          } catch (e) {}
+        }
+
+        function alternarPlay() {
+          if (!dadosAtuais || !planoAtual) return;
+          if (videoEl.paused || videoEl.ended) {
+            if (videoEl.ended) { try { videoEl.currentTime = 0; } catch (e) {} }
+            esconderSobreposicao();
+            tocarTudo(sessao);
+          } else {
+            videoEl.pause();
+          }
+        }
+
+        document.addEventListener("keydown", function (e) {
+          var tecla = e.key || "";
+          var codigo = e.keyCode || e.which || 0;
+          var direcao = {
+            ArrowUp: "cima", Up: "cima", ArrowDown: "baixo", Down: "baixo",
+            ArrowLeft: "esquerda", Left: "esquerda",
+            ArrowRight: "direita", Right: "direita"
+          }[tecla] || { 38: "cima", 40: "baixo", 37: "esquerda", 39: "direita" }[codigo];
+          var voltar = tecla === "Escape" || tecla === "BrowserBack" ||
+            tecla === "GoBack" || codigo === 4 || codigo === 461 || codigo === 10009;
+          var confirmar = tecla === "Enter" || tecla === "NumpadEnter" ||
+            tecla === "Select" || codigo === 23;
+          var ativo = document.activeElement;
+
+          // Botões de mídia do controle, quando o aparelho os manda.
+          if (tecla === "MediaPlayPause" || codigo === 179) {
+            e.preventDefault(); alternarPlay(); return;
+          }
+          if (tecla === "MediaPlay" || codigo === 126) {
+            e.preventDefault();
+            if (videoEl.paused) alternarPlay();
+            return;
+          }
+          if (tecla === "MediaPause" || tecla === "MediaStop" || codigo === 127) {
+            e.preventDefault(); videoEl.pause(); return;
+          }
+          if (tecla === "MediaNextTrack" || codigo === 176) {
+            e.preventDefault();
+            if (dadosAtuais && temProximo()) proximoVideo();
+            return;
+          }
+          if (tecla === "MediaFastForward" || codigo === 228) {
+            e.preventDefault(); buscarNoVideo(10); return;
+          }
+          if (tecla === "MediaRewind" || codigo === 227) {
+            e.preventDefault(); buscarNoVideo(-10); return;
+          }
+
+          if (tecladoAberto) {
+            if (voltar) { e.preventDefault(); fecharTeclado(); return; }
+            if (tecla === "Backspace") {
+              e.preventDefault();
+              termoTeclado = termoTeclado.slice(0, -1);
+              mostrarTermoTeclado();
+              return;
+            }
+            if (direcao) { e.preventDefault(); moverFoco(direcao); return; }
+            if (tecla === "Select" && ativo && ativo.click) {
+              e.preventDefault(); ativo.click();
+            }
+            return; // OK/Enter na tecla focada é o clique comum do botão
+          }
+
+          if (voltar && (modoTV || document.body.classList.contains("controle"))) {
+            if (document.fullscreenElement) return; // sair da tela cheia é do aparelho
+            if (dadosAtuais) {
+              e.preventDefault();
+              var id = dadosAtuais.video;
+              fecharVideo();
+              focarCartaoOuBusca(id);
+            }
+            return;
+          }
+
+          if (confirmar) {
+            if (modoTV && ativo === pesquisa) {
+              e.preventDefault(); abrirTeclado(); return;
+            }
+            if (ativo === videoEl) { e.preventDefault(); alternarPlay(); return; }
+            if (tecla === "Select" && ativo && ativo !== document.body && ativo.click) {
+              e.preventDefault(); ativo.click();
+            }
+            return; // botão, cartão e assunto: OK é o clique comum
+          }
+          if (tecla === " " && ativo === videoEl) {
+            e.preventDefault(); alternarPlay(); return;
+          }
+          if (!direcao) return;
+
+          // Campo de texto de verdade (celular, computador e o colar link
+          // na TV): para os lados é o cursor, não o controle.
+          var campoTexto = ativo && (ativo.tagName === "TEXTAREA" ||
+            (ativo.tagName === "INPUT" && !ativo.readOnly));
+          if (campoTexto && (!modoTV || direcao === "esquerda" || direcao === "direita")) return;
+          if (ativo === seletorQualidade && !modoTV &&
+              !document.body.classList.contains("controle")) return;
+
+          e.preventDefault();
+          document.body.classList.add("controle");
+          focarResultadosAoChegar = false; // quem já está navegando manda no foco
+          if (ativo === videoEl && (direcao === "esquerda" || direcao === "direita")) {
+            buscarNoVideo(direcao === "direita" ? 10 : -10);
+            return;
+          }
+          if (ativo === seletorQualidade && (direcao === "esquerda" || direcao === "direita")) {
+            var novo = seletorQualidade.selectedIndex + (direcao === "direita" ? 1 : -1);
+            if (novo >= 0 && novo < seletorQualidade.options.length) {
+              seletorQualidade.selectedIndex = novo;
+              seletorQualidade.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+            return;
+          }
+          moverFoco(direcao);
+        });
+
+        aplicarModoTV();
+        // Na TV a página já abre com o foco na pesquisa; quando os vídeos
+        // em alta chegarem, o foco desce para o primeiro cartão.
+        if (modoTV) focarElemento(pesquisa);
 
         /* ---- Abertura: vídeos em alta, como a página inicial ------------ */
         marcarAssunto("");
